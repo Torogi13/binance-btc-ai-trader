@@ -1,0 +1,84 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BTC AI Trader</title>
+<style>
+body {
+  background:#0b1220;
+  color:white;
+  font-family:Arial,sans-serif;
+  padding:20px;
+}
+.card {
+  background:#19263a;
+  padding:20px;
+  margin:15px 0;
+  border-radius:15px;
+}
+.price {
+  font-size:34px;
+  color:#42e6a4;
+}
+button {
+  background:#2563eb;
+  color:white;
+  border:0;
+  padding:15px;
+  border-radius:10px;
+  width:100%;
+  font-size:17px;
+}
+</style>
+</head>
+<body>
+
+<h2>🤖 BTC AI Trader</h2>
+<p>Binance BTC/USDT</p>
+
+<div class="card">
+  <p>Live Bitcoin Price</p>
+  <div class="price" id="price">Loading...</div>
+</div>
+
+<div class="card">
+  <h3>Trading Mode</h3>
+  <h2 style="color:#42e6a4">PAPER TRADING</h2>
+  <p>Real money trading: DISABLED</p>
+</div>
+
+<div class="card">
+  <h3>AI Market Signal</h3>
+  <h2 id="signal">Analyzing...</h2>
+  <p id="status">Connecting to Binance...</p>
+</div>
+
+<button onclick="loadPrice()">Refresh Market</button>
+
+<script>
+async function loadPrice() {
+  try {
+    const response = await fetch('/api/market');
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+
+    document.getElementById('price').textContent =
+      '$' + data.price.toLocaleString();
+
+    document.getElementById('signal').textContent =
+      'MARKET DATA CONNECTED';
+
+    document.getElementById('status').textContent =
+      'Live market price received. No trades executed.';
+  } catch(e) {
+    document.getElementById('status').textContent =
+      'Connection error. Please refresh.';
+  }
+}
+loadPrice();
+setInterval(loadPrice, 60000);
+</script>
+
+</body>
+</html>
