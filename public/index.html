@@ -1,84 +1,51 @@
+const express = require("express");
+const path = require("path");
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BTC AI Trader</title>
-<style>
-body {
-  background:#0b1220;
-  color:white;
-  font-family:Arial,sans-serif;
-  padding:20px;
+const app = express();
+const PORT = process.env.PORT || 3000;
+const BASE = "https://data-api.binance.vision/api/v3";
+
+app.use(express.static(path.join(__dirname, "public")));
+
+async function getJSON(url) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
+  if (!response.ok) throw new Error("Binance returned HTTP " + response.status);
+  return response.json();
 }
-.card {
-  background:#19263a;
-  padding:20px;
-  margin:15px 0;
-  border-radius:15px;
-}
-.price {
-  font-size:34px;
-  color:#42e6a4;
-}
-button {
-  background:#2563eb;
-  color:white;
-  border:0;
-  padding:15px;
-  border-radius:10px;
-  width:100%;
-  font-size:17px;
-}
-</style>
-</head>
-<body>
 
-<h2>🤖 BTC AI Trader</h2>
-<p>Binance BTC/USDT</p>
+const average = list => list.reduce((a, b) => a + b, 0) / list.length;
 
-<div class="card">
-  <p>Live Bitcoin Price</p>
-  <div class="price" id="price">Loading...</div>
-</div>
-
-<div class="card">
-  <h3>Trading Mode</h3>
-  <h2 style="color:#42e6a4">PAPER TRADING</h2>
-  <p>Real money trading: DISABLED</p>
-</div>
-
-<div class="card">
-  <h3>AI Market Signal</h3>
-  <h2 id="signal">Analyzing...</h2>
-  <p id="status">Connecting to Binance...</p>
-</div>
-
-<button onclick="loadPrice()">Refresh Market</button>
-
-<script>
-async function loadPrice() {
+app.get("/api/market", async (req, res) => {
   try {
-    const response = await fetch('/api/market');
-    if (!response.ok) throw new Error();
-    const data = await response.json();
+    const [ticker, candles] = await Promise.all([
+      getJSON(BASE + "/ticker/price?symbol=BTCUSDT"),
+      getJSON(BASE + "/klines?symbol=BTCUSDT&interval=1h&limit=22")
+    ]);
 
-    document.getElementById('price').textContent =
-      '$' + data.price.toLocaleString();
+    // Drop the last candle because it is still forming
+    const closes = candles.slice(0, -1).map(c => Number(c[4]));
+    const fast = average(closes.slice(-9));
+    const slow = average(closes.slice(-21));
+    const gap = (fast - slow) / slow * 100;
 
-    document.getElementById('signal').textContent =
-      'MARKET DATA CONNECTED';
+    let signal = "HOLD";
+    if (gap > 0.1) signal = "BUY";
+    if (gap < -0.1) signal = "SELL";
 
-    document.getElementById('status').textContent =
-      'Live market price received. No trades executed.';
-  } catch(e) {
-    document.getElementById('status').textContent =
-      'Connection error. Please refresh.';
+    res.json({
+      pair: "BTC/USDT",
+      price: Number(ticker.price),
+      signal,
+      reason: `9h average is ${gap.toFixed(2)}% vs 21h average`,
+      mode: "PAPER",
+      liveTrading: false
+    });
+  } catch (error) {
+    console.error("Market fetch failed:", error.message);
+    res.status(503).json({ error: "Binance market data unavailable" });
   }
-}
-loadPrice();
-setInterval(loadPrice, 60000);
-</script>
+});
 
-</body>
-</html>
+app.listen(PORT, "0.0.0.0", () => {
+  console.log("BTC AI Trader running on port " + PORT);
+});
